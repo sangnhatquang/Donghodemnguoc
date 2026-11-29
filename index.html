@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="vi" manifest="cache.appcache">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Đếm ngược">
+<title>Đồng hồ đếm ngược</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#161616;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#board{position:absolute;top:22px;left:6px;right:6px;bottom:66px;background:#030303;border:5px solid #2b2b2b;border-radius:12px}
+#lcd{position:absolute}
+#btns{position:absolute;left:6px;right:6px;bottom:8px;height:50px;display:table;table-layout:fixed;border-spacing:6px 0;width:-webkit-calc(100% - 12px);width:calc(100% - 12px)}
+button{display:table-cell;width:20%;height:50px;border:0;border-radius:8px;padding:0 2px;margin:0;font:bold 14px -apple-system,Helvetica,sans-serif;color:#fff;background:#3a3a3a;-webkit-appearance:none;-webkit-tap-highlight-color:transparent}
+.cell{display:table-cell}
+.cell button{display:block;width:100%}
+#start{background:#15803d}
+#reset{background:#b91c1c}
+</style>
+</head>
+<body>
+<div id="board"><svg id="lcd" viewBox="6 0 486 200" preserveAspectRatio="xMidYMid meet"></svg></div>
+<div id="btns">
+  <div class="cell"><button id="min">PHÚT +</button></div>
+  <div class="cell"><button id="sec">GIÂY +</button></div>
+  <div class="cell"><button id="start">BẮT ĐẦU</button></div>
+  <div class="cell"><button id="reset">RESET</button></div>
+  <div class="cell"><button id="test">THỬ CÒI</button></div>
+</div>
+<script>
+/* Viết theo chuẩn cũ (ES5) cho Safari iOS 9 */
+function $(id){return document.getElementById(id)}
+var NS='http://www.w3.org/2000/svg', svg=$('lcd'), board=$('board');
+var ON='#ff2a1a', OFF='#120303';
+function el(tag,attrs,parent){var e=document.createElementNS(NS,tag),k;for(k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e}
+function H(y){return [14,y,24,y-10,66,y-10,76,y,66,y+10,24,y+10].join(' ')}
+function V(x,y){return [x,y,x+10,y+10,x+10,y+66,x,y+76,x-10,y+66,x-10,y+10].join(' ')}
+var SEG=[H(12),V(78,14),V(78,94),H(172),V(12,94),V(12,14),H(92)];
+var MAP=['1111110','0110000','1101101','1111001','0110011','1011011','1011111','1110000','1111111','1111011'];
+var digits=[18,128,282,392].map(function(x){
+  var g=el('g',{transform:'translate('+(x+6)+',8) skewX(-7)'},svg);
+  return SEG.map(function(p){return el('polygon',{points:p,fill:OFF},g)});
+});
+el('circle',{cx:246,cy:70,r:10,fill:ON},svg);
+el('circle',{cx:236,cy:140,r:10,fill:ON},svg);
+
+function fit(){
+  var w=board.clientWidth,h=board.clientHeight;
+  svg.setAttribute('width',w-16);svg.setAttribute('height',h-16);
+  svg.style.left='8px';svg.style.top='8px';
+}
+
+var setSec=0;
+try{setSec=Math.min(5999,Math.max(0,parseInt(localStorage.getItem('timer'),10)||0))}catch(e){}
+var left=setSec*1000, running=false, ended=false, endAt=0, tick=null, blink=null;
+function save(){try{localStorage.setItem('timer',setSec)}catch(e){}}
+function two(n){return (n<10?'0':'')+n}
+function draw(){
+  var t=Math.ceil(left/1000), s=two(Math.floor(t/60))+two(t%60);
+  digits.forEach(function(d,i){d.forEach(function(p,j){p.setAttribute('fill',MAP[+s.charAt(i)].charAt(j)==='1'?ON:OFF)})});
+  svg.setAttribute('data-time',s);
+  $('start').textContent=running?'TẠM DỪNG':'BẮT ĐẦU';
+  $('start').style.background=running?'#b45309':'#15803d';
+  $('min').style.opacity=$('sec').style.opacity=running?'.35':'1';
+}
+
+/* Âm thanh: Web Audio kiểu cũ của Safari */
+var audio=null, sounds=[], unlocked=false;
+function initAudio(){
+  var C=window.AudioContext||window.webkitAudioContext;
+  if(!C)return;
+  if(!audio)audio=new C();
+  if(audio.state==='suspended'&&audio.resume)audio.resume();
+  if(!unlocked){
+    var s=audio.createBufferSource();s.buffer=audio.createBuffer(1,1,22050);
+    s.connect(audio.destination);s.start(0);unlocked=true;
+  }
+}
+function beep(delay,dur,freq){
+  if(!audio)return;
+  var o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+delay+0.02;
+  o.type='square';o.frequency.value=freq;g.gain.value=0.9;
+  o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+dur);
+  sounds.push(o);
+}
+/* Còi 8 hồi, khoảng 8 giây */
+function alarm(){
+  for(var i=0;i<8;i++){beep(i,.14,2000);beep(i+.2,.14,2000);beep(i+.4,.14,2000);beep(i+.6,.3,1500)}
+}
+function silence(){
+  sounds.forEach(function(o){try{o.stop(0)}catch(e){}try{o.disconnect()}catch(e){}});
+  sounds=[];ended=false;clearInterval(blink);svg.style.opacity='1';
+}
+
+function stop(){running=false;clearInterval(tick)}
+function update(){
+  var before=Math.ceil(left/1000);
+  left=Math.max(0,endAt-Date.now());
+  var now=Math.ceil(left/1000);
+  if(left===0){
+    stop();silence();ended=true;alarm();
+    var dim=false;blink=setInterval(function(){dim=!dim;svg.style.opacity=dim?'.15':'1'},250);
+  }else if(now!==before&&now<=3)beep(0,.15,880);
+  draw();
+}
+function toggle(){
+  initAudio();silence();
+  if(running){left=Math.max(0,endAt-Date.now());stop()}
+  else{
+    if(left===0)left=setSec*1000;
+    if(left>0){running=true;endAt=Date.now()+left;tick=setInterval(update,100)}
+  }
+  draw();
+}
+function add(unit){
+  if(running)return;
+  silence();
+  var t=left===0?setSec:Math.ceil(left/1000), m=Math.floor(t/60), s=t%60;
+  if(unit==='m')m=(m+1)%100;else s=(s+1)%60;
+  setSec=m*60+s;left=setSec*1000;save();draw();
+}
+function reset(){
+  var atStart=!running&&!ended&&left===setSec*1000;
+  stop();silence();
+  if(atStart){setSec=0;save()}
+  left=setSec*1000;draw();
+}
+function test(){initAudio();silence();alarm()}
+
+/* Chạm: dùng touch (không bị trễ), chuột dùng khi thử trên máy tính */
+var lastTouch=0;
+function press(id,down,up){
+  var b=$(id);
+  b.addEventListener('touchstart',function(e){e.preventDefault();lastTouch=Date.now();if(down)down()},false);
+  b.addEventListener('touchend',function(e){e.preventDefault();lastTouch=Date.now();up()},false);
+  b.addEventListener('touchcancel',function(){up(true)},false);
+  b.addEventListener('click',function(){if(Date.now()-lastTouch>800){if(down)down();up()}},false);
+}
+/* Bấm = +1, giữ = tăng nhanh */
+function hold(id,unit){
+  var wait=null,rep=null;
+  function end(){clearTimeout(wait);clearInterval(rep)}
+  press(id,function(){end();add(unit);wait=setTimeout(function(){rep=setInterval(function(){add(unit)},90)},450)},end);
+}
+function tap(id,fn){press(id,null,function(cancel){if(!cancel)fn()})}
+hold('min','m');hold('sec','s');
+tap('start',toggle);tap('reset',reset);tap('test',test);tap('board',toggle);
+document.addEventListener('touchmove',function(e){e.preventDefault()},false);
+window.addEventListener('resize',fit,false);
+window.addEventListener('orientationchange',function(){setTimeout(fit,300)},false);
+fit();draw();
+</script>
+</body>
+</html>
