@@ -8,8 +8,8 @@
 <meta name="apple-mobile-web-app-title" content="Đếm ngược">
 <title>Đồng hồ đếm ngược</title>
 <style>
-html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#161616;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#board{position:absolute;top:22px;left:6px;right:6px;bottom:66px;background:#030303;border:5px solid #2b2b2b;border-radius:12px}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#board{position:absolute;top:22px;left:6px;right:6px;bottom:66px;background:#000;border:3px solid #444;border-radius:12px}
 #lcd{position:absolute}
 #btns{position:absolute;left:6px;right:6px;bottom:8px;height:50px;display:table;table-layout:fixed;border-spacing:6px 0;width:-webkit-calc(100% - 12px);width:calc(100% - 12px)}
 button{display:table-cell;width:20%;height:50px;border:0;border-radius:8px;padding:0 2px;margin:0;font:bold 14px -apple-system,Helvetica,sans-serif;color:#fff;background:#3a3a3a;-webkit-appearance:none;-webkit-tap-highlight-color:transparent}
@@ -20,7 +20,7 @@ button{display:table-cell;width:20%;height:50px;border:0;border-radius:8px;paddi
 </style>
 </head>
 <body>
-<div id="board"><svg id="lcd" viewBox="6 0 486 200" preserveAspectRatio="xMidYMid meet"></svg></div>
+<div id="board"><svg id="lcd" viewBox="0 -4 496 208" preserveAspectRatio="xMidYMid meet"></svg></div>
 <div id="btns">
   <div class="cell"><button id="min">PHÚT +</button></div>
   <div class="cell"><button id="sec">GIÂY +</button></div>
@@ -32,7 +32,7 @@ button{display:table-cell;width:20%;height:50px;border:0;border-radius:8px;paddi
 /* Viết theo chuẩn cũ (ES5) cho Safari iOS 9 */
 function $(id){return document.getElementById(id)}
 var NS='http://www.w3.org/2000/svg', svg=$('lcd'), board=$('board');
-var ON='#ff2a1a', OFF='#120303';
+var ON='#ff3b30', OFF='#0b0000';
 function el(tag,attrs,parent){var e=document.createElementNS(NS,tag),k;for(k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e}
 function H(y){return [14,y,24,y-10,66,y-10,76,y,66,y+10,24,y+10].join(' ')}
 function V(x,y){return [x,y,x+10,y+10,x+10,y+66,x,y+76,x-10,y+66,x-10,y+10].join(' ')}
@@ -40,10 +40,10 @@ var SEG=[H(12),V(78,14),V(78,94),H(172),V(12,94),V(12,14),H(92)];
 var MAP=['1111110','0110000','1101101','1111001','0110011','1011011','1011111','1110000','1111111','1111011'];
 var digits=[18,128,282,392].map(function(x){
   var g=el('g',{transform:'translate('+(x+6)+',8) skewX(-7)'},svg);
-  return SEG.map(function(p){return el('polygon',{points:p,fill:OFF},g)});
+  return SEG.map(function(p){return el('polygon',{points:p,fill:OFF,stroke:OFF,'stroke-width':2,'stroke-linejoin':'round'},g)});
 });
-el('circle',{cx:246,cy:70,r:10,fill:ON},svg);
-el('circle',{cx:236,cy:140,r:10,fill:ON},svg);
+el('circle',{cx:246,cy:70,r:13,fill:ON},svg);
+el('circle',{cx:236,cy:140,r:13,fill:ON},svg);
 
 function fit(){
   var w=board.clientWidth,h=board.clientHeight;
@@ -58,7 +58,7 @@ function save(){try{localStorage.setItem('timer',setSec)}catch(e){}}
 function two(n){return (n<10?'0':'')+n}
 function draw(){
   var t=Math.ceil(left/1000), s=two(Math.floor(t/60))+two(t%60);
-  digits.forEach(function(d,i){d.forEach(function(p,j){p.setAttribute('fill',MAP[+s.charAt(i)].charAt(j)==='1'?ON:OFF)})});
+  digits.forEach(function(d,i){d.forEach(function(p,j){var c=MAP[+s.charAt(i)].charAt(j)==='1'?ON:OFF;p.setAttribute('fill',c);p.setAttribute('stroke',c)})});
   svg.setAttribute('data-time',s);
   $('start').textContent=running?'TẠM DỪNG':'BẮT ĐẦU';
   $('start').style.background=running?'#b45309':'#15803d';
@@ -145,11 +145,21 @@ function hold(id,unit){
 }
 function tap(id,fn){press(id,null,function(cancel){if(!cancel)fn()})}
 hold('min','m');hold('sec','s');
-tap('start',toggle);tap('reset',reset);tap('test',test);tap('board',toggle);
+tap('start',toggle);tap('reset',reset);tap('test',test);
 document.addEventListener('touchmove',function(e){e.preventDefault()},false);
 window.addEventListener('resize',fit,false);
 window.addEventListener('orientationchange',function(){setTimeout(fit,300)},false);
 fit();draw();
+/* Giữ màn hình không tắt: phát video đen rất nhỏ ở chế độ lặp (cần chạm 1 lần để được phép phát) */
+var nv=document.createElement('video');
+nv.setAttribute('playsinline','');nv.setAttribute('webkit-playsinline','');nv.muted=true;nv.loop=true;
+nv.style.cssText='position:absolute;width:1px;height:1px;opacity:0.01;left:0;top:0;pointer-events:none';
+nv.src='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAM2bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAmB0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAHYbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAKABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABg21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUNzdGJsAAAAt3N0c2QAAAAAAAAAAQAAAKdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAK/+EAFmdCwAraEJsBEAAAAwAQAAADAKDxImoBAARozjyAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAFiAAABYgAAAAGHN0dHMAAAAAAAAAAQAAAAUAAAgAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAUAAAABAAAAKHN0c3oAAAAAAAAAAAAAAAUAAAKcAAAACgAAAAoAAAAKAAAACgAAABRzdGNvAAAAAAAAAAEAAANmAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2MC4xNi4xMDAAAAAIZnJlZQAAAsxtZGF0AAACegYF//923EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTAgcmVmPTEgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MToweDEgbWU9aGV4IHN1Ym1lPTIgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MCBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTAgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9MCB0aHJlYWRzPTIgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIHN0aXRjaGFibGU9MSBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTUgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD0xMCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAaZYiEBT///w9FAAEqvycnJ1111111111114AAAAAGQZogFPCMAAAABkGaQBTwjAAAAAZBmmAT8IwAAAAGQZqAEvCM';
+document.body.appendChild(nv);
+function keepOn(){try{var p=nv.play();if(p&&p.catch)p.catch(function(){})}catch(e){}}
+['touchstart','touchend','click'].forEach(function(n){document.addEventListener(n,keepOn,false)});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)keepOn()},false);
+keepOn();
 </script>
 </body>
 </html>
